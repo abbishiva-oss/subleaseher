@@ -1,0 +1,123 @@
+// SubleaseHub Prisma schema
+// Docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id              String   @id @default(uuid())
+  email           String   @unique
+  passwordHash    String   @map("password_hash")
+  name            String
+  pronouns        String?
+  phone           String?
+  university      String
+  bio             String?
+  profileImageUrl String?  @map("profile_image_url")
+  emailOnMessage  Boolean  @default(true) @map("email_on_message")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  listings         Listing[]
+  sentMessages     Message[]  @relation("SentMessages")
+  receivedMessages Message[]  @relation("ReceivedMessages")
+  favorites        Favorite[]
+  reviewsGiven     Review[]   @relation("ReviewsGiven")
+  reviewsReceived  Review[]   @relation("ReviewsReceived")
+
+  @@map("users")
+}
+
+model Listing {
+  id          String   @id @default(uuid())
+  userId      String   @map("user_id")
+  title       String
+  description String
+  // Monthly price stored in cents (integer) to avoid floating point issues.
+  price       Int
+  location    String
+  beds        Int
+  baths       Int
+  rooms       Int
+  startDate   DateTime @map("start_date") @db.Date
+  endDate     DateTime @map("end_date") @db.Date
+  photos      String[]
+  // Amenity tags (e.g. "furnished", "laundry", "pets", "parking", "utilities").
+  amenities   String[] @default([])
+  isActive    Boolean  @default(true) @map("is_active")
+  // When the listing stops appearing in browse/search (30 days from creation,
+  // extendable via renewal). Nullable so the column can be added to existing rows.
+  expiresAt   DateTime? @map("expires_at")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages  Message[]
+  favorites Favorite[]
+
+  @@index([userId])
+  @@index([location])
+  @@index([price])
+  @@index([isActive])
+  @@index([expiresAt])
+  @@map("listings")
+}
+
+model Message {
+  id          String   @id @default(uuid())
+  senderId    String   @map("sender_id")
+  recipientId String   @map("recipient_id")
+  listingId   String   @map("listing_id")
+  messageText String   @map("message_text")
+  isRead      Boolean  @default(false) @map("is_read")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  sender    User    @relation("SentMessages", fields: [senderId], references: [id], onDelete: Cascade)
+  recipient User    @relation("ReceivedMessages", fields: [recipientId], references: [id], onDelete: Cascade)
+  listing   Listing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+
+  @@index([senderId])
+  @@index([recipientId])
+  @@index([listingId])
+  @@map("messages")
+}
+
+model Favorite {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  listingId String   @map("listing_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  listing Listing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, listingId])
+  @@index([userId])
+  @@index([listingId])
+  @@map("favorites")
+}
+
+model Review {
+  id         String   @id @default(uuid())
+  reviewerId String   @map("reviewer_id")
+  revieweeId String   @map("reviewee_id")
+  rating     Int // 1-5
+  comment    String?
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  reviewer User @relation("ReviewsGiven", fields: [reviewerId], references: [id], onDelete: Cascade)
+  reviewee User @relation("ReviewsReceived", fields: [revieweeId], references: [id], onDelete: Cascade)
+
+  // One review per reviewer→reviewee pair (editable).
+  @@unique([reviewerId, revieweeId])
+  @@index([revieweeId])
+  @@map("reviews")
+}
